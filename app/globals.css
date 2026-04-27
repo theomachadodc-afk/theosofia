@@ -1,0 +1,47 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-bg: #fafaf8;
+  --color-fg: #1a1a1a;
+  --color-muted: #6b6b6b;
+  --color-accent: #b8860b;
+  --color-border: #e5e1d8;
+  --color-surface: #f4f1ea;
+}
+
+.dark {
+  --color-bg: #0f0f0f;
+  --color-fg: #e8e8e8;
+  --color-muted: #9a9a9a;
+  --color-accent: #8a8ae0;
+  --color-border: #262626;
+  --color-surface: #181818;
+}
+
+html {
+  background-color: var(--color-bg);
+  color: var(--color-fg);
+}
+
+body {
+  font-family: var(--font-sans), system-ui, sans-serif;
+  background-color: var(--color-bg);
+  color: var(--color-fg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-serif), Georgia, serif;
+}
+
+@layer utilities {
+  .prose-blog {
+    line-height: 1.75;
+  }
+  .prose-blog p {
+    margin-bottom: 1.25rem;
+  }
+}
