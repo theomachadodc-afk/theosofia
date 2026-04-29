@@ -59,12 +59,16 @@ const themeBootstrap = `
 (function() {
   try {
     var t = localStorage.getItem('theme');
+    var html = document.documentElement;
+    html.classList.remove('dark', 'goodra');
     if (t === 'lunala') {
-      document.documentElement.classList.add('dark');
+      html.classList.add('dark');
+    } else if (t === 'goodra') {
+      html.classList.add('goodra');
     } else if (t === 'solgaleo') {
-      document.documentElement.classList.remove('dark');
+      // default — sem classe
     } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-      document.documentElement.classList.add('dark');
+      html.classList.add('dark');
     }
   } catch (e) {}
 })();

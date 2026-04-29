@@ -1,4 +1,5 @@
 import type { Block } from "@/lib/types";
+import { slugify } from "@/lib/post-utils";
 
 function renderInline(text: string): React.ReactNode {
   const parts = text.split(/(`[^`]+`)/g);
@@ -17,6 +18,18 @@ function renderInline(text: string): React.ReactNode {
   });
 }
 
+function HeadingAnchor({ id }: { id: string }) {
+  return (
+    <a
+      href={`#${id}`}
+      aria-label="Link para esta seção"
+      className="absolute -left-6 text-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+    >
+      #
+    </a>
+  );
+}
+
 function BlockView({ block }: { block: Block }) {
   switch (block.type) {
     case "paragraph":
@@ -31,10 +44,10 @@ function BlockView({ block }: { block: Block }) {
 
     case "quote":
       return (
-        <blockquote className="my-2 border-l-2 border-accent pl-5 italic text-fg/90">
+        <blockquote className="my-6 rounded-r-md border-l-4 border-accent bg-surface/50 py-4 pl-6 pr-4 italic text-fg/90">
           <p>{renderInline(block.text)}</p>
           {block.source && (
-            <footer className="mt-2 text-sm not-italic text-muted">
+            <footer className="mt-3 text-sm not-italic text-muted">
               — {block.source}
             </footer>
           )}
@@ -43,38 +56,65 @@ function BlockView({ block }: { block: Block }) {
 
     case "bullet_list":
       return (
-        <ul className="ml-6 list-disc space-y-1.5 text-fg/90 marker:text-muted">
+        <ul className="my-2 ml-6 list-disc space-y-2 text-fg/90 marker:text-accent">
           {block.items.map((item, i) => (
-            <li key={i}>{renderInline(item)}</li>
+            <li key={i} className="pl-1">
+              {renderInline(item)}
+            </li>
           ))}
         </ul>
       );
 
     case "ordered_list":
       return (
-        <ol className="ml-6 list-decimal space-y-1.5 text-fg/90 marker:text-muted">
+        <ol className="my-2 ml-6 list-decimal space-y-2 text-fg/90 marker:text-accent marker:font-medium">
           {block.items.map((item, i) => (
-            <li key={i}>{renderInline(item)}</li>
+            <li key={i} className="pl-1">
+              {renderInline(item)}
+            </li>
           ))}
         </ol>
       );
 
-    case "heading":
+    case "heading": {
+      const id = slugify(block.text) || undefined;
       return block.level === 2 ? (
-        <h2 className="mt-10 mb-2 font-serif text-2xl text-fg">{block.text}</h2>
+        <h2
+          id={id}
+          className="group relative mt-12 mb-3 font-serif text-2xl text-fg"
+        >
+          {id && <HeadingAnchor id={id} />}
+          {block.text}
+        </h2>
       ) : (
-        <h3 className="mt-8 mb-2 font-serif text-xl text-fg">{block.text}</h3>
+        <h3
+          id={id}
+          className="group relative mt-8 mb-2 font-serif text-xl text-fg"
+        >
+          {id && <HeadingAnchor id={id} />}
+          {block.text}
+        </h3>
       );
+    }
 
     case "code":
       return (
-        <pre className="overflow-x-auto rounded-md border border-border bg-surface p-4 font-mono text-sm leading-relaxed text-fg">
-          <code>{block.code}</code>
-        </pre>
+        <div className="my-6 overflow-hidden rounded-lg border border-border bg-surface shadow-sm">
+          {block.language && (
+            <div className="border-b border-border bg-bg/40 px-4 py-1.5 font-mono text-xs uppercase tracking-wider text-muted">
+              {block.language}
+            </div>
+          )}
+          <pre className="overflow-x-auto p-4 font-mono text-sm leading-relaxed text-fg">
+            <code>{block.code}</code>
+          </pre>
+        </div>
       );
 
     case "divider":
-      return <hr className="my-4 border-border" />;
+      return (
+        <hr className="my-8 border-0 border-t border-border" aria-hidden="true" />
+      );
   }
 }
 
