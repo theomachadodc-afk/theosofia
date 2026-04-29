@@ -27,17 +27,19 @@
 }
 
 .goodra {
-  --color-bg: #ece4f8;
+  --color-bg: #e8dbf6;
   --color-fg: #2d1b4e;
   --color-muted: #6b5c8e;
   --color-accent: #7b4fe0;
-  --color-border: #d8ccee;
-  --color-surface: #ded2f2;
+  --color-border: #d0c2e8;
+  --color-surface: #d5c8ea;
+  /* Gradient inspirado na referência: rosa claro → lilás → azul-lavanda */
   --bg-gradient: linear-gradient(
     135deg,
-    #f5e0ee 0%,
-    #ece4f8 45%,
-    #d8d4f0 100%
+    #f0cce0 0%,
+    #e0d0ee 30%,
+    #d0c5ee 60%,
+    #bbc0e5 100%
   );
 }
 

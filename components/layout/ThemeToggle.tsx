@@ -4,30 +4,10 @@ import { useEffect, useState } from "react";
 
 type Theme = "solgaleo" | "lunala" | "goodra";
 
-const THEMES: Array<{
-  id: Theme;
-  label: string;
-  swatch: string;
-  border?: string;
-}> = [
-  {
-    id: "solgaleo",
-    label: "Solgaleo",
-    swatch: "bg-[#FAFAF8]",
-    border: "border-[#D8D2C5]",
-  },
-  {
-    id: "lunala",
-    label: "Lunala",
-    swatch: "bg-[#0F0F0F]",
-    border: "border-[#262626]",
-  },
-  {
-    id: "goodra",
-    label: "Goodra",
-    swatch: "bg-gradient-to-br from-[#F5E0EE] via-[#ECE4F8] to-[#D8D4F0]",
-    border: "border-[#C8BCE6]",
-  },
+const THEMES: Array<{ id: Theme; label: string }> = [
+  { id: "solgaleo", label: "Solgaleo" },
+  { id: "lunala", label: "Lunala" },
+  { id: "goodra", label: "Goodra" },
 ];
 
 function detectInitial(): Theme {
@@ -67,28 +47,32 @@ export default function ThemeToggle() {
   return (
     <div
       role="radiogroup"
-      aria-label="Escolher tema"
-      className="flex items-center gap-1.5"
+      aria-label="Tema"
+      className="flex items-center gap-2 text-sm"
+      suppressHydrationWarning
     >
-      {THEMES.map((t) => {
-        const selected = active === t.id;
-        return (
+      {THEMES.map((t, i) => (
+        <span key={t.id} className="flex items-center gap-2">
           <button
-            key={t.id}
             type="button"
             role="radio"
-            aria-checked={selected}
-            aria-label={t.label}
-            title={t.label}
+            aria-checked={active === t.id}
             onClick={() => pick(t.id)}
-            className={`h-4 w-4 rounded-full border transition-all ${t.swatch} ${t.border ?? "border-transparent"} ${
-              selected
-                ? "ring-2 ring-fg ring-offset-2 ring-offset-bg"
-                : "opacity-70 hover:opacity-100"
+            className={`tracking-wide transition-colors ${
+              active === t.id
+                ? "text-fg"
+                : "text-muted hover:text-fg"
             }`}
-          />
-        );
-      })}
+          >
+            {t.label}
+          </button>
+          {i < THEMES.length - 1 && (
+            <span className="text-muted/50" aria-hidden="true">
+              ·
+            </span>
+          )}
+        </span>
+      ))}
     </div>
   );
 }

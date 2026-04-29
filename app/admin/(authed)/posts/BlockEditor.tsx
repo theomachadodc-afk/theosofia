@@ -10,19 +10,21 @@ function key(): string {
   counter += 1;
   return `b${counter}_${Math.random().toString(36).slice(2, 8)}`;
 }
-
 function withKey(b: Block): EditorBlock {
   return { ...b, _k: key() } as EditorBlock;
 }
 
-const addOptions: Array<{ label: string; factory: () => Block }> = [
+const blockOptions: Array<{ label: string; factory: () => Block }> = [
   { label: "Parágrafo", factory: () => ({ type: "paragraph", text: "" }) },
   { label: "Frase em destaque", factory: () => ({ type: "lead", text: "" }) },
   { label: "Título H2", factory: () => ({ type: "heading", level: 2, text: "" }) },
   { label: "Título H3", factory: () => ({ type: "heading", level: 3, text: "" }) },
   { label: "Citação", factory: () => ({ type: "quote", text: "" }) },
   { label: "Lista", factory: () => ({ type: "bullet_list", items: [""] }) },
-  { label: "Lista numerada", factory: () => ({ type: "ordered_list", items: [""] }) },
+  {
+    label: "Lista numerada",
+    factory: () => ({ type: "ordered_list", items: [""] }),
+  },
   { label: "Código", factory: () => ({ type: "code", code: "" }) },
   { label: "Separador", factory: () => ({ type: "divider" }) },
 ];
@@ -39,6 +41,11 @@ export default function BlockEditor({
       ? initial.map(withKey)
       : [withKey({ type: "paragraph", text: "" })],
   );
+  const [slash, setSlash] = useState<{
+    blockKey: string;
+    anchor: { x: number; y: number };
+  } | null>(null);
+  const [focusKey, setFocusKey] = useState<string | null>(null);
 
   function replaceAt(i: number, next: Block) {
     setBlocks((bs) =>
@@ -47,8 +54,7 @@ export default function BlockEditor({
       ),
     );
   }
-
-  function move(i: number, delta: number) {
+  function moveAt(i: number, delta: number) {
     setBlocks((bs) => {
       const j = i + delta;
       if (j < 0 || j >= bs.length) return bs;
@@ -57,41 +63,135 @@ export default function BlockEditor({
       return copy;
     });
   }
-
   function removeAt(i: number) {
+    if (blocks.length === 1) {
+      const fresh = withKey({ type: "paragraph", text: "" });
+      setBlocks([fresh]);
+      setFocusKey(fresh._k);
+      return;
+    }
+    const focusOnDelete = blocks[i - 1]?._k ?? blocks[i + 1]?._k;
     setBlocks((bs) => bs.filter((_, idx) => idx !== i));
+    if (focusOnDelete) setFocusKey(focusOnDelete);
+  }
+  function insertAfter(i: number, factory: () => Block) {
+    const newBlock = withKey(factory());
+    setBlocks((bs) => {
+      const copy = [...bs];
+      copy.splice(i + 1, 0, newBlock);
+      return copy;
+    });
+    setFocusKey(newBlock._k);
   }
 
-  function add(factory: () => Block) {
-    setBlocks((bs) => [...bs, withKey(factory())]);
+  function openSlash(blockKey: string, anchor: { x: number; y: number }) {
+    setSlash({ blockKey, anchor });
   }
 
-  // Stripped, JSON-serializable shape that the server action consumes.
+  function selectFromSlash(option: (typeof blockOptions)[number]) {
+    if (!slash) return;
+    const idx = blocks.findIndex((b) => b._k === slash.blockKey);
+    if (idx === -1) {
+      setSlash(null);
+      return;
+    }
+    const newBlock = withKey(option.factory());
+    setBlocks((bs) => {
+      const copy = [...bs];
+      copy[idx] = newBlock;
+      // Separador não tem input — adicionamos um parágrafo depois pra continuar.
+      if (option.label === "Separador") {
+        copy.splice(idx + 1, 0, withKey({ type: "paragraph", text: "" }));
+      }
+      return copy;
+    });
+    setFocusKey(option.label === "Separador" ? null : newBlock._k);
+    setSlash(null);
+  }
+
+  // Foca o bloco indicado por focusKey assim que o DOM atualizar.
+  useEffect(() => {
+    if (!focusKey) return;
+    const id = requestAnimationFrame(() => {
+      const el = document.querySelector(
+        `[data-block-input="${focusKey}"]`,
+      ) as HTMLInputElement | HTMLTextAreaElement | null;
+      if (el) {
+        el.focus();
+        if ("setSelectionRange" in el) {
+          const len = el.value.length;
+          try {
+            el.setSelectionRange(len, len);
+          } catch {}
+        }
+      }
+      setFocusKey(null);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [focusKey, blocks]);
+
   const stripped = blocks.map(({ _k, ...rest }) => rest as Block);
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-1">
       {blocks.map((b, i) => (
-        <BlockCard
+        <BlockLine
           key={b._k}
           block={b}
           isFirst={i === 0}
           isLast={i === blocks.length - 1}
           onChange={(next) => replaceAt(i, next)}
-          onMoveUp={() => move(i, -1)}
-          onMoveDown={() => move(i, +1)}
+          onMoveUp={() => moveAt(i, -1)}
+          onMoveDown={() => moveAt(i, +1)}
           onRemove={() => removeAt(i)}
+          onSlash={(anchor) => openSlash(b._k, anchor)}
+          onEnterAtEnd={() =>
+            insertAfter(i, () => ({ type: "paragraph", text: "" }))
+          }
+          onBackspaceEmpty={() => removeAt(i)}
         />
       ))}
 
-      <AddBlockMenu onAdd={add} />
+      <div className="pt-3">
+        <button
+          type="button"
+          onClick={() =>
+            insertAfter(blocks.length - 1, () => ({
+              type: "paragraph",
+              text: "",
+            }))
+          }
+          className="text-sm text-muted transition-colors hover:text-fg"
+        >
+          + adicionar parágrafo
+        </button>
+        <p className="mt-1.5 text-xs text-muted/80">
+          Em uma linha vazia, digite{" "}
+          <kbd className="rounded border border-border bg-surface px-1 font-mono text-[0.85em]">
+            /
+          </kbd>{" "}
+          para escolher um tipo de bloco (título, citação, lista, código…).
+        </p>
+      </div>
+
+      {slash && (
+        <SlashMenu
+          anchor={slash.anchor}
+          onSelect={selectFromSlash}
+          onClose={() => setSlash(null)}
+        />
+      )}
 
       <input type="hidden" name={name} value={JSON.stringify(stripped)} />
     </div>
   );
 }
 
-function BlockCard({
+/* =============================================================================
+ * Linha de bloco (sem card): apenas o input + controles flutuantes no hover
+ * ============================================================================= */
+
+function BlockLine({
   block,
   isFirst,
   isLast,
@@ -99,6 +199,9 @@ function BlockCard({
   onMoveUp,
   onMoveDown,
   onRemove,
+  onSlash,
+  onEnterAtEnd,
+  onBackspaceEmpty,
 }: {
   block: EditorBlock;
   isFirst: boolean;
@@ -107,38 +210,30 @@ function BlockCard({
   onMoveUp: () => void;
   onMoveDown: () => void;
   onRemove: () => void;
+  onSlash: (anchor: { x: number; y: number }) => void;
+  onEnterAtEnd: () => void;
+  onBackspaceEmpty: () => void;
 }) {
-  const label =
-    block.type === "heading"
-      ? `Título H${block.level}`
-      : blockLabels[block.type];
-
   return (
-    <div className="overflow-hidden rounded border border-border bg-bg">
-      <header className="flex items-center justify-between border-b border-border bg-surface px-3 py-1.5 text-xs">
-        <span className="text-muted">{label}</span>
-        <div className="flex items-center gap-0.5 text-muted">
-          <IconBtn
-            label="Mover para cima"
-            disabled={isFirst}
-            onClick={onMoveUp}
-          >
-            ↑
-          </IconBtn>
-          <IconBtn
-            label="Mover para baixo"
-            disabled={isLast}
-            onClick={onMoveDown}
-          >
-            ↓
-          </IconBtn>
-          <IconBtn label="Remover" onClick={onRemove} danger>
-            ✕
-          </IconBtn>
-        </div>
-      </header>
-      <div className="p-3">
-        <BlockBody block={block} onChange={onChange} />
+    <div className="group relative py-0.5">
+      <BlockBody
+        block={block}
+        onChange={onChange}
+        onSlash={onSlash}
+        onEnterAtEnd={onEnterAtEnd}
+        onBackspaceEmpty={onBackspaceEmpty}
+        isFirst={isFirst}
+      />
+      <div className="pointer-events-none absolute right-0 top-0.5 z-10 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
+        <IconBtn label="Mover acima" disabled={isFirst} onClick={onMoveUp}>
+          ↑
+        </IconBtn>
+        <IconBtn label="Mover abaixo" disabled={isLast} onClick={onMoveDown}>
+          ↓
+        </IconBtn>
+        <IconBtn label="Excluir" onClick={onRemove} danger>
+          ✕
+        </IconBtn>
       </div>
     </div>
   );
@@ -164,55 +259,98 @@ function IconBtn({
       title={label}
       onClick={onClick}
       disabled={disabled}
-      className={`px-1.5 py-0.5 transition-colors disabled:opacity-30 ${
+      className={`rounded px-1.5 py-0.5 text-xs text-muted transition-colors disabled:opacity-30 ${
         danger ? "hover:text-red-500" : "hover:text-fg"
-      }`}
+      } hover:bg-surface`}
     >
       {children}
     </button>
   );
 }
 
-const blockLabels: Record<Exclude<Block["type"], "heading">, string> = {
-  paragraph: "Parágrafo",
-  lead: "Frase em destaque",
-  quote: "Citação",
-  bullet_list: "Lista",
-  ordered_list: "Lista numerada",
-  code: "Código",
-  divider: "Separador",
-};
+/* =============================================================================
+ * Renderização por tipo de bloco — sem chrome, parece um documento corrente
+ * ============================================================================= */
 
 function BlockBody({
   block,
   onChange,
+  onSlash,
+  onEnterAtEnd,
+  onBackspaceEmpty,
+  isFirst,
 }: {
   block: EditorBlock;
   onChange: (next: Block) => void;
+  onSlash: (anchor: { x: number; y: number }) => void;
+  onEnterAtEnd: () => void;
+  onBackspaceEmpty: () => void;
+  isFirst: boolean;
 }) {
+  function handleTextKeyDown(
+    e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>,
+    text: string,
+  ) {
+    const target = e.currentTarget;
+    const isEmpty = text.length === 0;
+
+    if (e.key === "/" && isEmpty) {
+      e.preventDefault();
+      const rect = target.getBoundingClientRect();
+      onSlash({ x: rect.left, y: rect.bottom + 6 });
+      return;
+    }
+
+    if (e.key === "Enter" && !e.shiftKey) {
+      const isHeading = block.type === "heading";
+      const atEnd = target.selectionStart === text.length;
+      if (isHeading || atEnd) {
+        e.preventDefault();
+        onEnterAtEnd();
+        return;
+      }
+    }
+
+    if (e.key === "Backspace" && isEmpty && !isFirst) {
+      e.preventDefault();
+      onBackspaceEmpty();
+      return;
+    }
+  }
+
   switch (block.type) {
     case "paragraph":
       return (
-        <AutoTextarea
+        <textarea
+          data-block-input={block._k}
           value={block.text}
-          placeholder="Escreva o parágrafo…"
-          onChange={(text) => onChange({ type: "paragraph", text })}
+          placeholder="Escreva ou pressione / para inserir um bloco…"
+          rows={1}
+          onChange={(e) =>
+            onChange({ type: "paragraph", text: e.target.value })
+          }
+          onKeyDown={(e) => handleTextKeyDown(e, block.text)}
+          className="block w-full resize-none border-0 bg-transparent leading-relaxed text-fg placeholder:text-muted/60 outline-none [field-sizing:content]"
         />
       );
 
     case "lead":
       return (
-        <AutoTextarea
+        <textarea
+          data-block-input={block._k}
           value={block.text}
           placeholder="Frase em destaque…"
-          italic
-          onChange={(text) => onChange({ type: "lead", text })}
+          rows={1}
+          onChange={(e) => onChange({ type: "lead", text: e.target.value })}
+          onKeyDown={(e) => handleTextKeyDown(e, block.text)}
+          className="block w-full resize-none border-0 bg-transparent font-serif text-xl leading-relaxed text-fg italic placeholder:text-muted/60 outline-none [field-sizing:content]"
         />
       );
 
     case "heading":
       return (
         <input
+          data-block-input={block._k}
           type="text"
           value={block.text}
           placeholder={`Título H${block.level}…`}
@@ -223,23 +361,30 @@ function BlockBody({
               text: e.target.value,
             })
           }
-          className="block w-full bg-transparent font-serif text-xl text-fg outline-none"
+          onKeyDown={(e) => handleTextKeyDown(e, block.text)}
+          className={`block w-full border-0 bg-transparent font-serif text-fg placeholder:text-muted/60 outline-none ${
+            block.level === 2 ? "text-2xl" : "text-xl"
+          }`}
         />
       );
 
     case "quote":
       return (
-        <div className="space-y-2">
-          <AutoTextarea
+        <div className="border-l-2 border-accent pl-4">
+          <textarea
+            data-block-input={block._k}
             value={block.text}
             placeholder="Texto da citação…"
-            onChange={(text) =>
+            rows={1}
+            onChange={(e) =>
               onChange({
                 type: "quote",
-                text,
+                text: e.target.value,
                 ...(block.source ? { source: block.source } : {}),
               })
             }
+            onKeyDown={(e) => handleTextKeyDown(e, block.text)}
+            className="block w-full resize-none border-0 bg-transparent italic text-fg/90 placeholder:text-muted/60 outline-none [field-sizing:content]"
           />
           <input
             type="text"
@@ -252,7 +397,7 @@ function BlockBody({
                 ...(e.target.value ? { source: e.target.value } : {}),
               })
             }
-            className="block w-full border-t border-border bg-transparent pt-2 text-sm text-muted outline-none"
+            className="mt-0.5 block w-full border-0 bg-transparent text-sm text-muted placeholder:text-muted/60 outline-none"
           />
         </div>
       );
@@ -262,26 +407,27 @@ function BlockBody({
         <ListEditor
           marker="bullet"
           items={block.items}
+          blockKey={block._k}
           onChange={(items) => onChange({ type: "bullet_list", items })}
         />
       );
-
     case "ordered_list":
       return (
         <ListEditor
           marker="ordered"
           items={block.items}
+          blockKey={block._k}
           onChange={(items) => onChange({ type: "ordered_list", items })}
         />
       );
 
     case "code":
       return (
-        <div className="space-y-2">
+        <div className="overflow-hidden rounded-md border border-border bg-surface">
           <input
             type="text"
             value={block.language ?? ""}
-            placeholder="linguagem (ex: typescript)"
+            placeholder="linguagem (opcional)"
             onChange={(e) =>
               onChange({
                 type: "code",
@@ -289,13 +435,14 @@ function BlockBody({
                 ...(e.target.value ? { language: e.target.value } : {}),
               })
             }
-            className="block w-full bg-transparent font-mono text-xs text-muted outline-none"
+            className="block w-full border-b border-border bg-bg/30 px-3 py-1.5 font-mono text-xs text-muted placeholder:text-muted/60 outline-none"
           />
           <textarea
+            data-block-input={block._k}
             value={block.code}
-            placeholder="Cole o código aqui…"
+            placeholder="// código"
             spellCheck={false}
-            rows={Math.max(4, block.code.split("\n").length + 1)}
+            rows={Math.max(3, block.code.split("\n").length + 1)}
             onChange={(e) =>
               onChange({
                 type: "code",
@@ -303,63 +450,71 @@ function BlockBody({
                 ...(block.language ? { language: block.language } : {}),
               })
             }
-            className="block w-full resize-y rounded border border-border bg-surface px-3 py-2 font-mono text-sm leading-relaxed text-fg outline-none"
+            className="block w-full resize-y border-0 bg-transparent px-3 py-2 font-mono text-sm leading-relaxed text-fg placeholder:text-muted/60 outline-none"
           />
         </div>
       );
 
     case "divider":
       return (
-        <div className="py-2">
+        <div className="py-3">
           <hr className="border-border" />
-          <p className="mt-2 text-center text-xs text-muted">— separador —</p>
         </div>
       );
   }
 }
 
-function AutoTextarea({
-  value,
-  placeholder,
-  italic,
-  onChange,
-}: {
-  value: string;
-  placeholder?: string;
-  italic?: boolean;
-  onChange: (v: string) => void;
-}) {
-  const rows = Math.max(2, value.split("\n").length);
-  return (
-    <textarea
-      value={value}
-      placeholder={placeholder}
-      rows={rows}
-      onChange={(e) => onChange(e.target.value)}
-      className={`block w-full resize-y bg-transparent leading-relaxed text-fg outline-none ${
-        italic ? "font-serif text-lg italic" : ""
-      }`}
-    />
-  );
-}
+/* =============================================================================
+ * ListEditor — itens em fluxo, Enter cria item novo, Backspace em item vazio remove
+ * ============================================================================= */
 
 function ListEditor({
   marker,
   items,
+  blockKey,
   onChange,
 }: {
   marker: "bullet" | "ordered";
   items: string[];
+  blockKey: string;
   onChange: (items: string[]) => void;
 }) {
-  const update = (i: number, v: string) =>
+  function update(i: number, v: string) {
     onChange(items.map((it, idx) => (idx === i ? v : it)));
-  const remove = (i: number) =>
-    onChange(items.filter((_, idx) => idx !== i));
-  const add = () => onChange([...items, ""]);
+  }
+
+  function focusItem(targetIndex: number) {
+    requestAnimationFrame(() => {
+      const inputs = document.querySelectorAll(
+        `[data-list-input="${blockKey}"]`,
+      ) as NodeListOf<HTMLInputElement>;
+      const el = inputs[Math.max(0, Math.min(targetIndex, inputs.length - 1))];
+      el?.focus();
+    });
+  }
+
+  function onItemKeyDown(
+    e: React.KeyboardEvent<HTMLInputElement>,
+    i: number,
+  ) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const newItems = [...items];
+      newItems.splice(i + 1, 0, "");
+      onChange(newItems);
+      focusItem(i + 1);
+      return;
+    }
+    if (e.key === "Backspace" && items[i] === "" && items.length > 1) {
+      e.preventDefault();
+      onChange(items.filter((_, idx) => idx !== i));
+      focusItem(Math.max(0, i - 1));
+      return;
+    }
+  }
 
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-0.5">
       {items.map((item, i) => (
         <div key={i} className="flex items-center gap-2">
           <span className="w-6 shrink-0 text-right text-sm text-muted">
@@ -367,85 +522,120 @@ function ListEditor({
           </span>
           <input
             type="text"
+            data-list-input={blockKey}
+            data-block-input={i === 0 ? blockKey : undefined}
             value={item}
-            placeholder="item da lista"
+            placeholder="item"
             onChange={(e) => update(i, e.target.value)}
-            className="flex-1 bg-transparent text-fg outline-none"
+            onKeyDown={(e) => onItemKeyDown(e, i)}
+            className="flex-1 border-0 bg-transparent text-fg placeholder:text-muted/60 outline-none"
           />
-          <button
-            type="button"
-            onClick={() => remove(i)}
-            disabled={items.length <= 1}
-            className="px-1 text-xs text-muted hover:text-red-500 disabled:opacity-30"
-            aria-label="Remover item"
-          >
-            ✕
-          </button>
         </div>
       ))}
-      <button
-        type="button"
-        onClick={add}
-        className="ml-8 text-sm text-muted transition-colors hover:text-fg"
-      >
-        + Adicionar item
-      </button>
     </div>
   );
 }
 
-function AddBlockMenu({ onAdd }: { onAdd: (factory: () => Block) => void }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+/* =============================================================================
+ * Slash menu — abre quando user digita "/" em parágrafo vazio
+ * ============================================================================= */
+
+function SlashMenu({
+  anchor,
+  onSelect,
+  onClose,
+}: {
+  anchor: { x: number; y: number };
+  onSelect: (option: (typeof blockOptions)[number]) => void;
+  onClose: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [highlighted, setHighlighted] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const filtered = blockOptions.filter((o) =>
+    fold(o.label).includes(fold(query)),
+  );
 
   useEffect(() => {
-    if (!open) return;
+    inputRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    setHighlighted(0);
+  }, [query]);
+
+  useEffect(() => {
     function onDoc(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false);
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        onClose();
       }
     }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
-    }
     document.addEventListener("mousedown", onDoc);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDoc);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [onClose]);
+
+  function onKeyDown(e: React.KeyboardEvent) {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setHighlighted((h) => Math.min(h + 1, filtered.length - 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setHighlighted((h) => Math.max(h - 1, 0));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const o = filtered[highlighted];
+      if (o) onSelect(o);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      onClose();
+    }
+  }
 
   return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="rounded border border-dashed border-border px-4 py-3 text-sm text-muted transition-colors hover:border-fg hover:text-fg"
-      >
-        + Adicionar bloco
-      </button>
-      {open && (
-        <div
-          role="menu"
-          className="absolute left-0 top-full z-10 mt-2 w-56 overflow-hidden rounded border border-border bg-bg shadow-xl"
-        >
-          {addOptions.map((opt) => (
+    <div
+      ref={menuRef}
+      role="menu"
+      style={{ position: "fixed", left: anchor.x, top: anchor.y }}
+      className="z-50 w-64 overflow-hidden rounded-md border border-border bg-bg shadow-xl"
+    >
+      <input
+        ref={inputRef}
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={onKeyDown}
+        placeholder="Filtrar tipos…"
+        className="block w-full border-b border-border bg-transparent px-3 py-2 text-sm text-fg placeholder:text-muted outline-none"
+      />
+      <ul className="max-h-64 overflow-y-auto py-1">
+        {filtered.map((o, i) => (
+          <li key={o.label}>
             <button
               type="button"
-              role="menuitem"
-              key={opt.label}
-              onClick={() => {
-                onAdd(opt.factory);
-                setOpen(false);
-              }}
-              className="block w-full px-4 py-2 text-left text-sm text-fg transition-colors hover:bg-surface"
+              onClick={() => onSelect(o)}
+              onMouseEnter={() => setHighlighted(i)}
+              className={`block w-full px-3 py-1.5 text-left text-sm transition-colors ${
+                i === highlighted ? "bg-surface text-fg" : "text-fg/80"
+              }`}
             >
-              {opt.label}
+              {o.label}
             </button>
-          ))}
-        </div>
-      )}
+          </li>
+        ))}
+        {filtered.length === 0 && (
+          <li className="px-3 py-2 text-sm text-muted">
+            Nenhum tipo encontrado.
+          </li>
+        )}
+      </ul>
     </div>
   );
+}
+
+function fold(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase();
 }
