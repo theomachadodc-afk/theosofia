@@ -3,7 +3,9 @@ import SearchModal from "./SearchModal";
 import ThemeToggle from "./ThemeToggle";
 
 const blogName = process.env.NEXT_PUBLIC_BLOG_NAME ?? "Theosofia";
-const githubUrl = process.env.NEXT_PUBLIC_GITHUB_URL ?? "https://github.com";
+const linkedinUrl =
+  process.env.NEXT_PUBLIC_LINKEDIN_URL ??
+  "https://www.linkedin.com/in/the%C3%B3filo-jorge-machado";
 
 export default function Navbar() {
   return (
@@ -25,12 +27,12 @@ export default function Navbar() {
           </Link>
           <SearchModal />
           <a
-            href={githubUrl}
+            href={linkedinUrl}
             target="_blank"
             rel="noreferrer noopener"
             className="text-muted transition-colors hover:text-fg"
           >
-            GitHub
+            LinkedIn
           </a>
           <ThemeToggle />
         </div>

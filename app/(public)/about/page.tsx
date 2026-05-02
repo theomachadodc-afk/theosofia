@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import { settings } from "@/lib/repository";
 
+// Sempre lê do Supabase — assim edições via admin (ou direto no DB) entram
+// na página em segundos sem precisar de redeploy.
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Sobre",
 };
